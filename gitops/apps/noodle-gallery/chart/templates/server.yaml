@@ -17,6 +17,8 @@ spec:
         app.kubernetes.io/name: noodle-gallery
         app.kubernetes.io/component: server
     spec:
+      imagePullSecrets:
+        {{- toYaml .Values.imagePullSecrets | nindent 8 }}
       nodeSelector:
         {{- toYaml .Values.nodeSelector | nindent 8 }}
       tolerations:

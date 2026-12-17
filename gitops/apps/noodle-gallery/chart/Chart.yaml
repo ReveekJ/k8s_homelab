@@ -3,4 +3,4 @@ name: noodle-gallery
 description: Noodle Gallery server and dependencies
 type: application
 version: 0.1.0
-appVersion: "v5"
+appVersion: "v5.11.1-contributor.1"

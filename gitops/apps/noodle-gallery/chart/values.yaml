@@ -1,7 +1,7 @@
 image:
   server:
-    repository: ghcr.io/open-noodle/gallery-server
-    tag: v5
+    repository: reg.reveek-io.ru/gallery-server
+    tag: v5.11.1-contributor.1@sha256:71d45c850cea8f6b0fe8b5b99757a63845080e6a80207f4c5144311d10571cc2
     pullPolicy: IfNotPresent
   machineLearning:
     repository: ghcr.io/open-noodle/gallery-ml
@@ -16,6 +16,9 @@ image:
     digest: sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
     pullPolicy: IfNotPresent
 
+imagePullSecrets:
+  - name: noodle-registry-auth
+
 secretName: noodle-gallery-secrets
 timezone: Europe/Moscow
 nodeSelector:
@@ -28,7 +31,7 @@ tolerations:
     effect: NoSchedule
 
 server:
-  replicas: 1
+  replicas: 0
   port: 2283
   resources:
     requests:
