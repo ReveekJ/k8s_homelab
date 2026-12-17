@@ -1,0 +1,40 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: noodle-contributor-preflight-894df3a
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 1800
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      nodeSelector:
+        {{- toYaml .Values.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.tolerations | nindent 8 }}
+      imagePullSecrets:
+        - name: noodle-registry-auth
+      containers:
+        - name: verify
+          image: reg.reveek-io.ru/gallery-server:v5.11.1-contributor.1@sha256:71d45c850cea8f6b0fe8b5b99757a63845080e6a80207f4c5144311d10571cc2
+          imagePullPolicy: IfNotPresent
+          workingDir: /usr/src/app/server
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              test "$(node -p "require('./package.json').version")" = 5.11.1-contributor.1
+              test "$(node -p "require('/build/www/_app/version.json').version")" = 894df3a51e0
+              test -s /build/www/index.html
+              node --check dist/main.js
+              node --check dist/schema/migrations-gallery/1800200000000-AddSharedSpaceTrashTable.js
+              node --input-type=module -e "import 'sharp'; import 'kysely'; import './dist/gallery/enum.js'"
+              echo "Contributor server and web verified"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
