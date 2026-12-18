@@ -17,16 +17,17 @@
     umask 077
     cd {{ noodle_backup_dir | quote }}
     sha256sum -c immich.dump.sha256
-    kubectl -n noodle-gallery exec deployment/noodle-gallery-redis -- redis-cli --rdb - > redis.rdb
-    test -s redis.rdb
-    kubectl -n noodle-gallery exec -i deployment/noodle-gallery-redis -- sh -ec '
+    kubectl -n noodle-gallery exec deployment/noodle-gallery-redis -- sh -ec '
       umask 077
-      set -C
-      cat > /tmp/{{ noodle_snapshot }}.aof
-      redis-check-rdb /tmp/{{ noodle_snapshot }}.aof
-      redis-check-aof /tmp/{{ noodle_snapshot }}.aof
-    ' < redis.rdb
-    sha256sum redis.rdb > redis.rdb.sha256
+      file=/tmp/{{ noodle_snapshot }}.rdb
+      test ! -e "$file"
+      redis-cli --rdb "$file"
+      redis-check-rdb "$file"
+      redis-check-aof "$file"
+    '
+    kubectl -n noodle-gallery exec deployment/noodle-gallery-redis -- cat /tmp/{{ noodle_snapshot }}.rdb > queue.rdb
+    test -s queue.rdb
+    sha256sum queue.rdb > redis.rdb.sha256
   args:
     executable: /bin/bash
   register: noodle_redis_dump
@@ -35,7 +36,7 @@
 - name: Read the verified queue snapshot
   delegate_to: master
   ansible.builtin.slurp:
-    src: "{{ noodle_backup_dir }}/redis.rdb"
+    src: "{{ noodle_backup_dir }}/queue.rdb"
   register: noodle_rdb
   no_log: true
 
@@ -58,7 +59,7 @@
 
 - name: Verify the exact bytes transferred to the worker
   delegate_to: master
-  ansible.builtin.command: sha256sum {{ noodle_backup_dir }}/redis.rdb
+  ansible.builtin.command: sha256sum {{ noodle_backup_dir }}/queue.rdb
   register: noodle_master_rdb
   changed_when: false
   failed_when: noodle_master_rdb.rc != 0 or noodle_master_rdb.stdout.split()[0] != noodle_seed.stdout.split()[0]
