@@ -5,11 +5,11 @@ image:
     pullPolicy: IfNotPresent
   machineLearning:
     repository: ghcr.io/open-noodle/gallery-ml
-    tag: v5
+    tag: v5@sha256:3a9dc2fc5ea560a7e437d6b1b0b9e90231972b30ae161d311d034b9b5f37afdc
     pullPolicy: IfNotPresent
   redis:
     repository: redis
-    tag: "7"
+    tag: "7@sha256:efb4bc8cc3cbc82f847f1c166d41c8d8757778b4397c915a05d011a947aa5427"
     pullPolicy: IfNotPresent
   database:
     repository: ghcr.io/immich-app/postgres
@@ -31,43 +31,66 @@ tolerations:
     effect: NoSchedule
 
 server:
-  replicas: 0
+  replicas: 1
   port: 2283
   resources:
     requests:
-      cpu: 250m
-      memory: 512Mi
+      cpu: 400m
+      memory: 640Mi
     limits:
-      cpu: "2"
-      memory: 2560Mi
+      cpu: 1500m
+      memory: 1280Mi
+
+microservices:
+  resources:
+    requests:
+      cpu: 150m
+      memory: 768Mi
+    limits:
+      cpu: 800m
+      memory: 1792Mi
 
 machineLearning:
   port: 3003
+  requestThreads: 1
+  modelThreads: 1
   resources:
     requests:
       cpu: 100m
-      memory: 256Mi
+      memory: 640Mi
     limits:
-      cpu: "2"
-      memory: 2Gi
+      cpu: 600m
+      memory: 1536Mi
 
 redis:
   port: 6379
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      memory: 384Mi
 
 database:
   port: 5432
   name: immich
   user: postgres
-  probeTimeoutSeconds: 5
+  probeTimeoutSeconds: 10
   resources:
     requests:
-      cpu: 100m
-      memory: 128Mi
+      cpu: 300m
+      memory: 384Mi
     limits:
       cpu: "2"
       memory: 1Gi
 
 persistence:
+  redis:
+    hostPath: /mnt/hub_drive_2/noodle-redis
+    size: 2Gi
+  models:
+    hostPath: /mnt/hub_drive_2/noodle-models
+    size: 8Gi
   databaseSize: 50Gi
   database:
     hostPath: /mnt/hub_drive_2/noodle-db

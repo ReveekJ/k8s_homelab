@@ -1,28 +1,39 @@
+{{- range $component := list "server" "microservices" }}
+{{- $api := eq $component "server" }}
+{{- with $ }}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: noodle-gallery
+  name: {{ ternary "noodle-gallery" "noodle-gallery-microservices" $api }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
   labels:
     {{- include "noodle-gallery.labels" . | nindent 4 }}
-    app.kubernetes.io/component: server
+    app.kubernetes.io/component: {{ $component }}
 spec:
   replicas: {{ .Values.server.replicas }}
+  strategy:
+    type: Recreate
+  progressDeadlineSeconds: 1200
   selector:
     matchLabels:
       app.kubernetes.io/name: noodle-gallery
-      app.kubernetes.io/component: server
+      app.kubernetes.io/component: {{ $component }}
   template:
     metadata:
       labels:
         app.kubernetes.io/name: noodle-gallery
-        app.kubernetes.io/component: server
+        app.kubernetes.io/component: {{ $component }}
     spec:
+      terminationGracePeriodSeconds: 180
       imagePullSecrets:
         {{- toYaml .Values.imagePullSecrets | nindent 8 }}
       nodeSelector:
         {{- toYaml .Values.nodeSelector | nindent 8 }}
       tolerations:
         {{- toYaml .Values.tolerations | nindent 8 }}
+      {{- if $api }}
       initContainers:
         - name: initialize-storage
           image: {{ include "noodle-gallery.serverImage" . | quote }}
@@ -37,14 +48,25 @@ spec:
           volumeMounts:
             - name: library
               mountPath: /usr/src/app/upload
+      {{- end }}
       containers:
-        - name: server
+        - name: {{ $component }}
           image: {{ include "noodle-gallery.serverImage" . | quote }}
           imagePullPolicy: {{ .Values.image.server.pullPolicy }}
           envFrom:
             - secretRef:
                 name: {{ .Values.secretName }}
           env:
+            - name: IMMICH_WORKERS_INCLUDE
+              value: {{ ternary "api" "microservices" $api | quote }}
+            - name: MALLOC_ARENA_MAX
+              value: "2"
+            {{- if not $api }}
+            - name: VIPS_CONCURRENCY
+              value: "1"
+            - name: OMP_NUM_THREADS
+              value: "1"
+            {{- end }}
             - name: TZ
               value: {{ .Values.timezone | quote }}
             - name: DB_HOSTNAME
@@ -64,9 +86,11 @@ spec:
               value: noodle-gallery-redis
             - name: IMMICH_MACHINE_LEARNING_URL
               value: "http://noodle-gallery-machine-learning:{{ .Values.machineLearning.port }}"
+          {{- if $api }}
           ports:
             - name: http
               containerPort: {{ .Values.server.port }}
+          {{- end }}
           volumeMounts:
             - name: library
               mountPath: /usr/src/app/upload
@@ -74,21 +98,28 @@ spec:
               mountPath: /mnt/backup
               readOnly: true
           resources:
-            {{- toYaml .Values.server.resources | nindent 12 }}
+            {{- toYaml (index .Values $component).resources | nindent 12 }}
+          {{- if $api }}
           startupProbe:
             tcpSocket:
               port: http
-            failureThreshold: 30
+            timeoutSeconds: 5
+            failureThreshold: 90
             periodSeconds: 10
           readinessProbe:
-            tcpSocket:
+            httpGet:
+              path: /api/server/ping
               port: http
+            timeoutSeconds: 5
+            failureThreshold: 4
             periodSeconds: 10
           livenessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 60
+            timeoutSeconds: 5
             periodSeconds: 30
+            failureThreshold: 8
+          {{- end }}
       volumes:
         - name: library
           persistentVolumeClaim:
@@ -97,3 +128,5 @@ spec:
           hostPath:
             path: {{ .Values.persistence.backup.hostPath }}
             type: Directory
+{{ end }}
+{{ end }}

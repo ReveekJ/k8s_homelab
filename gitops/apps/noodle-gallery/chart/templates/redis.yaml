@@ -7,6 +7,8 @@ metadata:
     app.kubernetes.io/component: redis
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: noodle-gallery
@@ -17,6 +19,7 @@ spec:
         app.kubernetes.io/name: noodle-gallery
         app.kubernetes.io/component: redis
     spec:
+      terminationGracePeriodSeconds: 120
       nodeSelector:
         {{- toYaml .Values.nodeSelector | nindent 8 }}
       tolerations:
@@ -25,14 +28,44 @@ spec:
         - name: redis
           image: {{ printf "%s:%s" .Values.image.redis.repository .Values.image.redis.tag | quote }}
           imagePullPolicy: {{ .Values.image.redis.pullPolicy }}
+          args:
+            - redis-server
+            - --dir
+            - /data
+            - --appendonly
+            - "yes"
+            - --appendfsync
+            - everysec
+            - --aof-load-truncated
+            - "no"
+            - --maxmemory-policy
+            - noeviction
+          resources:
+            {{- toYaml .Values.redis.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
           ports:
             - name: redis
               containerPort: {{ .Values.redis.port }}
-          livenessProbe:
-            exec:
-              command: ["redis-cli", "ping"]
+          startupProbe:
+            exec: &redisCheck
+              command: ["sh", "-ec", "test \"$(redis-cli --raw ping)\" = PONG"]
             periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
           readinessProbe:
-            exec:
-              command: ["redis-cli", "ping"]
-            periodSeconds: 5
+            exec: *redisCheck
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          livenessProbe:
+            tcpSocket:
+              port: redis
+            timeoutSeconds: 5
+            periodSeconds: 30
+            failureThreshold: 10
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: noodle-gallery-redis

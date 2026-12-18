@@ -1,0 +1,47 @@
+{{- range $name := list "redis" "models" }}
+{{- $volume := index $.Values.persistence $name }}
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: noodle-gallery-{{ $name }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+  labels:
+    {{- include "noodle-gallery.labels" $ | nindent 4 }}
+spec:
+  capacity:
+    storage: {{ $volume.size }}
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: noodle-gallery-local
+  claimRef:
+    name: noodle-gallery-{{ $name }}
+    namespace: {{ $.Release.Namespace }}
+  local:
+    path: {{ $volume.hostPath }}
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - {{ index $.Values.nodeSelector "kubernetes.io/hostname" }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: noodle-gallery-{{ $name }}
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+  labels:
+    {{- include "noodle-gallery.labels" $ | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: noodle-gallery-local
+  volumeName: noodle-gallery-{{ $name }}
+  resources:
+    requests:
+      storage: {{ $volume.size }}
+{{ end }}

@@ -7,6 +7,8 @@ metadata:
     app.kubernetes.io/component: machine-learning
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: noodle-gallery
@@ -28,11 +30,31 @@ spec:
           env:
             - name: DEVICE
               value: cpu
+            - name: MACHINE_LEARNING_REQUEST_THREADS
+              value: {{ .Values.machineLearning.requestThreads | quote }}
+            - name: MACHINE_LEARNING_MODEL_INTRA_OP_THREADS
+              value: {{ .Values.machineLearning.modelThreads | quote }}
+            - name: MACHINE_LEARNING_MODEL_INTER_OP_THREADS
+              value: "1"
+            - name: MACHINE_LEARNING_WORKER_TIMEOUT
+              value: "300"
+            - name: MACHINE_LEARNING_HTTP_KEEPALIVE_TIMEOUT_S
+              value: "30"
+            - name: OMP_NUM_THREADS
+              value: "1"
+            - name: OPENBLAS_NUM_THREADS
+              value: "1"
             - name: TZ
               value: {{ .Values.timezone | quote }}
           ports:
             - name: http
               containerPort: {{ .Values.machineLearning.port }}
+          readinessProbe:
+            tcpSocket:
+              port: http
+            timeoutSeconds: 5
+            periodSeconds: 10
+            failureThreshold: 6
           volumeMounts:
             - name: model-cache
               mountPath: /cache
@@ -40,4 +62,5 @@ spec:
             {{- toYaml .Values.machineLearning.resources | nindent 12 }}
       volumes:
         - name: model-cache
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: noodle-gallery-models
