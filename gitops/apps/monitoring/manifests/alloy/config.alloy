@@ -126,7 +126,7 @@ prometheus.relabel "cadvisor" {
 
 	rule {
 		source_labels = ["__name__"]
-		regex         = "up|container_cpu_usage_seconds_total|container_memory_working_set_bytes|container_oom_events_total|container_spec_memory_limit_bytes"
+		regex         = "up|container_cpu_usage_seconds_total|container_cpu_cfs_(throttled_)?periods_total|container_memory_working_set_bytes|container_oom_events_total|container_spec_memory_limit_bytes|container_fs_(reads|writes)_bytes_total"
 		action        = "keep"
 	}
 

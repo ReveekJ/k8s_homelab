@@ -42,20 +42,33 @@ spec:
                 fieldRef:
                   fieldPath: status.hostIP
             - name: GOMEMLIMIT
-              value: 170MiB
+              value: 200MiB
+            - name: GOMAXPROCS
+              value: "2"
           readinessProbe:
-            httpGet:
+            httpGet: &alloyReady
               host: 127.0.0.1
               path: /-/ready
               port: 12345
             periodSeconds: 15
+            timeoutSeconds: 5
+          startupProbe:
+            httpGet: *alloyReady
+            timeoutSeconds: 5
+            periodSeconds: 10
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: *alloyReady
+            timeoutSeconds: 10
+            periodSeconds: 30
+            failureThreshold: 10
           resources:
             requests:
-              cpu: 50m
-              memory: 64Mi
+              cpu: 100m
+              memory: 128Mi
             limits:
-              cpu: 250m
-              memory: 200Mi
+              cpu: 500m
+              memory: 384Mi
           volumeMounts:
             - name: config
               mountPath: /etc/alloy
