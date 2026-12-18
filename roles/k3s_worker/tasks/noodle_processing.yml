@@ -1,0 +1,63 @@
+---
+- name: Check that the migration snapshots exist and the application is offline
+  delegate_to: master
+  ansible.builtin.shell: |
+    set -euo pipefail
+    cd {{ noodle_backup_dir | quote }}
+    sha256sum -c immich.dump.sha256 redis.rdb.sha256
+    writers=$(kubectl -n noodle-gallery get pods -l 'app.kubernetes.io/component in (server,microservices)' -o name)
+    test -z "$writers"
+  args:
+    executable: /bin/bash
+  changed_when: false
+
+- name: Add only previously unset job and FFmpeg options
+  delegate_to: master
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - -n
+      - noodle-gallery
+      - exec
+      - -i
+      - noodle-gallery-database-0
+      - --
+      - psql
+      - -X
+      - -U
+      - postgres
+      - -d
+      - immich
+      - -v
+      - ON_ERROR_STOP=1
+    stdin: |
+      BEGIN;
+      SET LOCAL lock_timeout = '5s';
+      DO $budget$
+      DECLARE
+        settings jsonb;
+        budget constant jsonb := '{
+          "job": {
+            "metadataExtraction": {"concurrency": 1},
+            "thumbnailGeneration": {"concurrency": 1},
+            "videoConversion": {"concurrency": 1},
+            "faceDetection": {"concurrency": 1},
+            "smartSearch": {"concurrency": 1},
+            "ocr": {"concurrency": 1}
+          },
+          "ffmpeg": {"threads": 1}
+        }';
+      BEGIN
+        SELECT value INTO STRICT settings FROM system_metadata WHERE key = 'system-config' FOR UPDATE;
+        IF settings @> budget THEN
+          RAISE NOTICE 'Processing budget already set';
+        ELSIF jsonb_typeof(settings) IS DISTINCT FROM 'object' OR settings ?| ARRAY['job', 'ffmpeg'] THEN
+          RAISE EXCEPTION 'Refusing to overwrite existing processing settings';
+        ELSE
+          UPDATE system_metadata SET value = settings || budget WHERE key = 'system-config';
+        END IF;
+      END
+      $budget$;
+      COMMIT;
+  register: noodle_budget
+  changed_when: "'Processing budget already set' not in noodle_budget.stderr"

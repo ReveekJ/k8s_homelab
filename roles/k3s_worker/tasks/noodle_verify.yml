@@ -1,0 +1,54 @@
+---
+- name: Validate the backup cutoff date
+  ansible.builtin.assert:
+    that:
+      - noodle_since is defined
+      - noodle_since is match('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$')
+
+- name: Read the original file hashes without exposing file names in logs
+  delegate_to: master
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - -n
+      - noodle-gallery
+      - exec
+      - -i
+      - noodle-gallery-database-0
+      - --
+      - psql
+      - -XAtq
+      - -U
+      - postgres
+      - -d
+      - immich
+      - -v
+      - ON_ERROR_STOP=1
+      - -v
+      - "since={{ noodle_since }}"
+    stdin: |
+      BEGIN READ ONLY;
+      SELECT CASE
+        WHEN "checksumAlgorithm" = 'sha1'
+          AND "originalPath" ~ '^/usr/src/app/upload/upload/[a-fA-F0-9/-]+[.][a-zA-Z0-9]+$'
+        THEN encode(checksum, 'hex') || '  ' || substr("originalPath", length('/usr/src/app/upload/') + 1)
+        ELSE 'unsupported'
+      END
+      FROM asset WHERE NOT "isExternal" AND "createdAt" >= :'since'::timestamptz;
+      COMMIT;
+  register: noodle_hashes
+  changed_when: false
+  failed_when: noodle_hashes.rc != 0 or not noodle_hashes.stdout or 'unsupported' in noodle_hashes.stdout
+  no_log: true
+
+- name: Verify the recent originals in the incremental backup
+  ansible.builtin.command:
+    cmd: sha1sum --check --strict --quiet -
+    chdir: "{{ noodle_backup_dir }}"
+    stdin: "{{ noodle_hashes.stdout }}"
+  changed_when: false
+  no_log: true
+
+- name: Report the number of verified originals
+  ansible.builtin.debug:
+    msg: "Verified {{ noodle_hashes.stdout_lines | length }} original files"

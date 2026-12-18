@@ -1,0 +1,64 @@
+---
+- name: Confirm the Noodle server and job workers are stopped
+  delegate_to: master
+  ansible.builtin.command: >-
+    kubectl -n noodle-gallery get pods
+    -l 'app.kubernetes.io/component in (server,microservices)'
+    -o name
+  register: noodle_writers
+  changed_when: false
+  failed_when: noodle_writers.rc != 0 or noodle_writers.stdout != ''
+
+- name: Save and validate Redis data beside the PostgreSQL backup
+  delegate_to: master
+  ansible.builtin.shell: |
+    set -euo pipefail
+    set -C
+    umask 077
+    cd {{ noodle_backup_dir | quote }}
+    sha256sum -c immich.dump.sha256
+    kubectl -n noodle-gallery exec deployment/noodle-gallery-redis -- redis-cli --rdb - > redis.rdb
+    test -s redis.rdb
+    kubectl -n noodle-gallery exec -i deployment/noodle-gallery-redis -- sh -ec '
+      umask 077
+      set -C
+      cat > /tmp/{{ noodle_snapshot }}.aof
+      redis-check-rdb /tmp/{{ noodle_snapshot }}.aof
+      redis-check-aof /tmp/{{ noodle_snapshot }}.aof
+    ' < redis.rdb
+    sha256sum redis.rdb > redis.rdb.sha256
+  args:
+    executable: /bin/bash
+  register: noodle_redis_dump
+  changed_when: noodle_redis_dump.rc == 0
+
+- name: Read the verified queue snapshot
+  delegate_to: master
+  ansible.builtin.slurp:
+    src: "{{ noodle_backup_dir }}/redis.rdb"
+  register: noodle_rdb
+  no_log: true
+
+- name: Initialize a new Redis directory with the RDB preamble
+  ansible.builtin.shell: |
+    set -euo pipefail
+    umask 077
+    mkdir {{ noodle_disk | quote }}/noodle-redis
+    cd {{ noodle_disk | quote }}/noodle-redis
+    base64 -d > appendonly.aof
+    test -s appendonly.aof
+    chown 999:999 . appendonly.aof
+    sha256sum appendonly.aof
+  args:
+    executable: /bin/bash
+    stdin: "{{ noodle_rdb.content }}"
+  no_log: true
+  register: noodle_seed
+  changed_when: noodle_seed.rc == 0
+
+- name: Verify the exact bytes transferred to the worker
+  delegate_to: master
+  ansible.builtin.command: sha256sum {{ noodle_backup_dir }}/redis.rdb
+  register: noodle_master_rdb
+  changed_when: false
+  failed_when: noodle_master_rdb.rc != 0 or noodle_master_rdb.stdout.split()[0] != noodle_seed.stdout.split()[0]

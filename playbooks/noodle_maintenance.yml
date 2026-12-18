@@ -1,0 +1,52 @@
+---
+- name: Protect Noodle data during a GitOps migration
+  hosts: worker
+  become: true
+  gather_facts: false
+  vars:
+    noodle_backup_dir: "/var/backups/noodle-{{ noodle_snapshot }}"
+    noodle_disk: "{{ k3s_worker_data_disk_path }}"
+  tasks:
+    - name: Require a unique snapshot identifier
+      ansible.builtin.assert:
+        that:
+          - noodle_snapshot is defined
+          - noodle_snapshot is match('^[a-z0-9][a-z0-9-]{3,48}$')
+      tags: [always]
+
+    - name: Verify the mounted data disk
+      ansible.builtin.command: findmnt -rn -M {{ noodle_disk }} -o UUID
+      register: noodle_mount
+      changed_when: false
+      failed_when: noodle_mount.stdout != k3s_worker_data_disk_uuid
+      tags: [always]
+
+    - name: Back up Noodle before maintenance
+      ansible.builtin.import_role:
+        name: k3s_worker
+        tasks_from: noodle_snapshot
+      tags: [never, snapshot]
+
+    - name: Check recent backup files against the hashes recorded by Noodle
+      ansible.builtin.import_role:
+        name: k3s_worker
+        tasks_from: noodle_verify
+      tags: [never, verify]
+
+    - name: Preserve the downloaded ML models before replacing the pod
+      ansible.builtin.import_role:
+        name: k3s_worker
+        tasks_from: noodle_models
+      tags: [never, models]
+
+    - name: Seed durable Redis storage during the upload pause
+      ansible.builtin.import_role:
+        name: k3s_worker
+        tasks_from: noodle_redis
+      tags: [never, redis_seed]
+
+    - name: Apply the one-time Noodle processing budget
+      ansible.builtin.import_role:
+        name: k3s_worker
+        tasks_from: noodle_processing
+      tags: [never, processing]

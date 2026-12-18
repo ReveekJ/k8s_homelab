@@ -1,0 +1,26 @@
+---
+- name: Identify the existing ML pod
+  delegate_to: master
+  ansible.builtin.command: >-
+    kubectl -n noodle-gallery get pods -l app.kubernetes.io/component=machine-learning
+    -o jsonpath={.items[*].metadata.uid}
+  register: noodle_ml_uid
+  changed_when: false
+  failed_when: noodle_ml_uid.stdout is not match('^[a-f0-9-]{36}$')
+
+- name: Copy the emptyDir cache to a new persistent model directory
+  ansible.builtin.shell: |
+    set -euo pipefail
+    source_dir=/var/lib/kubelet/pods/{{ noodle_ml_uid.stdout }}/volumes/kubernetes.io~empty-dir/model-cache
+    destination={{ noodle_disk | quote }}/noodle-models
+    test -d "$source_dir/clip"
+    test -d "$source_dir/facial-recognition"
+    test -d "$source_dir/ocr"
+    mkdir "$destination"
+    rsync -a --ignore-existing "$source_dir/" "$destination/"
+    changes=$(rsync -anic --out-format='%i' "$source_dir/" "$destination/")
+    test -z "$changes"
+  args:
+    executable: /bin/bash
+  register: noodle_model_copy
+  changed_when: noodle_model_copy.rc == 0

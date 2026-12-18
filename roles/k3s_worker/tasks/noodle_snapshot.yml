@@ -1,0 +1,53 @@
+---
+- name: Capture and verify a compressed PostgreSQL archive on the master
+  delegate_to: master
+  ansible.builtin.shell: |
+    set -euo pipefail
+    umask 077
+    mkdir {{ noodle_backup_dir | quote }}
+    cd {{ noodle_backup_dir | quote }}
+    kubectl -n noodle-gallery exec noodle-gallery-database-0 -- pg_dump -U postgres -Fc -Z 2 immich > immich.dump
+    kubectl -n noodle-gallery exec -i noodle-gallery-database-0 -- pg_restore -f /dev/null < immich.dump
+    sha256sum immich.dump > immich.dump.sha256
+    sha256sum -c immich.dump.sha256
+  args:
+    executable: /bin/bash
+  register: noodle_pg_dump
+  changed_when: noodle_pg_dump.rc == 0
+
+- name: Save and verify new or changed originals without modifying the baseline
+  ansible.builtin.shell: |
+    set -euo pipefail
+    umask 077
+    source_dir={{ noodle_disk | quote }}/noodle
+    baseline=/var/backups/noodle-originals
+    test -f "$baseline/.complete"
+    test -d "$baseline/upload"
+    mkdir {{ noodle_backup_dir | quote }}
+    cd {{ noodle_backup_dir | quote }}
+    for folder in upload library profile; do
+      test -d "$source_dir/$folder"
+      mkdir "$folder"
+      options=()
+      if test -d "$baseline/$folder"; then
+        options+=(--compare-dest="$baseline/$folder")
+      fi
+      required=$(rsync -ani --stats "${options[@]}" "$source_dir/$folder/" "$folder/" |
+        awk '/Total transferred file size:/ {gsub(",", "", $5); print $5}')
+      test -n "$required"
+      available=$(df -B1 --output=avail . | tail -1)
+      (( available > required + 68719476736 ))
+      rsync -a --ignore-existing "${options[@]}" "$source_dir/$folder/" "$folder/"
+      rsync -ani "${options[@]}" "$source_dir/$folder/" "$folder/" > "$folder.diff"
+      test ! -s "$folder.diff"
+      find "$folder" -type f -print0 | xargs -0 -r sha256sum > "$folder.sha256"
+      if test -s "$folder.sha256"; then
+        (cd "$source_dir" && sha256sum -c --quiet -) < "$folder.sha256"
+      fi
+    done
+  args:
+    executable: /bin/bash
+  environment:
+    LC_ALL: C
+  register: noodle_increment
+  changed_when: noodle_increment.rc == 0
