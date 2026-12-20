@@ -36,10 +36,10 @@ initChownData:
 resources:
   requests:
     cpu: 50m
-    memory: 96Mi
+    memory: 320Mi
   limits:
     cpu: "1"
-    memory: 320Mi
+    memory: 512Mi
 env:
   GOMEMLIMIT: 272MiB
 
