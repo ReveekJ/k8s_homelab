@@ -23,6 +23,8 @@ spec:
             checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
         spec:
           restartPolicy: OnFailure
+          securityContext:
+            supplementalGroups: [{{ .Values.nextcloud.externalStorage.groupId | int }}]
           nodeSelector:
             {{- toYaml .Values.nodeSelector | nindent 12 }}
           tolerations:
@@ -71,6 +73,9 @@ spec:
                   mountPath: /var/www/html/custom_apps
                 - name: nextcloud-data
                   mountPath: {{ .Values.nextcloud.dataMountPath }}
+                - name: nextcloud-external
+                  mountPath: {{ .Values.nextcloud.externalStorage.path | quote }}
+                  mountPropagation: HostToContainer
               resources:
                 {{- toYaml .Values.cron.resources | nindent 16 }}
           volumes:
@@ -91,5 +96,9 @@ spec:
             - name: nextcloud-data
               hostPath:
                 path: {{ .Values.nextcloud.hostPath }}
+                type: Directory
+            - name: nextcloud-external
+              hostPath:
+                path: {{ .Values.nextcloud.externalStorage.path | quote }}
                 type: Directory
 {{- end }}

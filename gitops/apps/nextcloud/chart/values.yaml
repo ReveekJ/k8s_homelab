@@ -51,6 +51,9 @@ nextcloud:
   port: 80
   hostPath: /mnt/hub_drive_2/nextcloud/data
   dataMountPath: /mnt/ncdata
+  externalStorage:
+    path: /mnt/external_drive1
+    groupId: 20033
   configHostPath: /mnt/hub_drive_2/nextcloud/config
   customAppsHostPath: /mnt/hub_drive_2/nextcloud/custom_apps
   # Keeps the code unpacked by the image entrypoint, so restarts and cron skip that copy.

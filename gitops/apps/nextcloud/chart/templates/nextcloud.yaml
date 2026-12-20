@@ -29,6 +29,11 @@ spec:
         - name: nextcloud
           image: {{ printf "%s:%s" .Values.image.repository .Values.image.tag | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              groupadd --gid {{ .Values.nextcloud.externalStorage.groupId | int }} --users www-data nextcloud-seagate
+              exec /entrypoint.sh apache2-foreground
           env:
             - name: POSTGRES_HOST
               value: nextcloud-postgres
@@ -68,6 +73,9 @@ spec:
               mountPath: /var/www/html/custom_apps
             - name: nextcloud-data
               mountPath: {{ .Values.nextcloud.dataMountPath }}
+            - name: nextcloud-external
+              mountPath: {{ .Values.nextcloud.externalStorage.path | quote }}
+              mountPropagation: HostToContainer
           resources:
             {{- toYaml .Values.nextcloud.resources | nindent 12 }}
           startupProbe:
@@ -118,6 +126,10 @@ spec:
         - name: nextcloud-data
           hostPath:
             path: {{ .Values.nextcloud.hostPath }}
+            type: Directory
+        - name: nextcloud-external
+          hostPath:
+            path: {{ .Values.nextcloud.externalStorage.path | quote }}
             type: Directory
 ---
 apiVersion: v1
