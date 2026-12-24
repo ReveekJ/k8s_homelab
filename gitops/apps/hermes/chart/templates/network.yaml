@@ -1,0 +1,73 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hermes
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - {port: 9120}
+        - {port: 8642}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+      ports:
+        - {port: 443}
+{{- if .Values.webapp.oauthClientId }}
+{{- if not (regexMatch "^agent:[a-zA-Z0-9_-]+$" .Values.webapp.oauthClientId) }}
+{{- fail "Invalid Nous OAuth client ID" }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hermes-web
+spec:
+  selector: {app.kubernetes.io/name: hermes}
+  ports:
+    - {port: 9120, targetPort: webapp}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: hermes-web
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [{{ .Values.webapp.host }}]
+      secretName: hermes-web-tls
+  rules:
+    - host: {{ .Values.webapp.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: hermes-web
+                port: {number: 9120}
+{{- end }}

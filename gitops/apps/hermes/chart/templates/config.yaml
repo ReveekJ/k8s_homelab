@@ -1,0 +1,46 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hermes-defaults
+data:
+  SOUL.md: |
+    {{- .Files.Get "SOUL.md" | nindent 4 }}
+  config.yaml: |
+    model:
+      provider: custom
+      default: {{ .Values.models.main | quote }}
+      base_url: {{ .Values.models.endpoint | quote }}
+      key_env: A6API_API_KEY
+      api_mode: chat_completions
+    auxiliary:
+      voice_chat:
+        provider: main
+        model: {{ .Values.models.voice | quote }}
+    memory:
+      memory_enabled: true
+      user_profile_enabled: true
+    terminal:
+      backend: local
+      cwd: /opt/data/workspace
+    approvals:
+      mode: manual
+    delegation:
+      max_concurrent_children: 2
+    voice:
+      streaming_stt: "off"
+    stt:
+      provider: local
+      language: ru
+      local:
+        model: tiny
+    tts:
+      provider: piper
+      piper:
+        voice: ru_RU-denis-medium
+    webapp:
+      enabled: {{ not (empty .Values.webapp.oauthClientId) }}
+      host: 0.0.0.0
+      port: 9120
+      public_url: https://{{ .Values.webapp.host }}
+    dashboard:
+      trusted_proxies: {{ .Values.webapp.trustedProxies | toJson }}

@@ -1,0 +1,101 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hermes-home
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: {{ .Values.storage }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hermes
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: &labels
+      app.kubernetes.io/name: hermes
+  template:
+    metadata:
+      labels: *labels
+      annotations:
+        checksum/defaults: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector: {{ .Values.nodeSelector | toJson }}
+      tolerations: {{ .Values.tolerations | toJson }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10000
+        runAsGroup: 10000
+        fsGroup: 10000
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: gateway
+          image: {{ .Values.image }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              umask 077
+              mkdir -p /opt/data/workspace
+              for name in SOUL.md config.yaml; do
+                if [ ! -f "/opt/data/$name" ] || cmp -s "/opt/data/$name" "/opt/data/.installed-$name"; then
+                  cp /defaults/"$name" /opt/data/."$name".new
+                  mv /opt/data/."$name".new /opt/data/"$name"
+                  cp /defaults/"$name" /opt/data/".installed-$name"
+                fi
+              done
+              exec /opt/hermes/.venv/bin/python /opt/hermes/hermes gateway run --no-supervise
+          envFrom:
+            - secretRef:
+                name: hermes
+          env:
+            - name: HOME
+              value: /opt/data
+            - name: HERMES_HOME
+              value: /opt/data
+            - name: TZ
+              value: Asia/Yekaterinburg
+            - name: API_SERVER_HOST
+              value: {{ ternary "0.0.0.0" "127.0.0.1" .Values.voice.enabled | quote }}
+            - name: API_SERVER_PORT
+              value: "8642"
+            - name: OMP_NUM_THREADS
+              value: "1"
+            {{- if .Values.webapp.oauthClientId }}
+            - name: HERMES_DASHBOARD_OAUTH_CLIENT_ID
+              value: {{ .Values.webapp.oauthClientId | quote }}
+            {{- end }}
+          ports:
+            - {name: api, containerPort: 8642}
+            - {name: webapp, containerPort: 9120}
+          readinessProbe:
+            exec:
+              command: [curl, -fsS, --max-time, "3", "http://127.0.0.1:8642/health"]
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources: {{ .Values.resources | toJson }}
+          volumeMounts:
+            - {name: home, mountPath: /opt/data}
+            - {name: defaults, mountPath: /defaults, readOnly: true}
+      volumes:
+        - name: home
+          persistentVolumeClaim:
+            claimName: hermes-home
+        - name: defaults
+          configMap:
+            name: hermes-defaults

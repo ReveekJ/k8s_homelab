@@ -1,0 +1,30 @@
+image: docker.io/nousresearch/hermes-agent:v1.1.0@sha256:33935c28e77a282086c6e976adb9887221b846fa7f8ef775a93b8b5d47f0c84e
+nodeSelector:
+  kubernetes.io/hostname: debian-hp
+tolerations:
+  - key: homelab.reveek.io/node-role
+    operator: Equal
+    value: application
+    effect: NoSchedule
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+    ephemeral-storage: 128Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+    ephemeral-storage: 512Mi
+storage: 5Gi
+models:
+  endpoint: https://api-a6api.asia/v1
+  main: glm-5.4
+  voice: deepseek-v4.1-flash
+webapp:
+  host: hermes.reveek-io.ru
+  oauthClientId: ""
+  trustedProxies:
+    - 10.42.0.0/24
+voice:
+  enabled: false
+  host: voice-hermes.reveek-io.ru
