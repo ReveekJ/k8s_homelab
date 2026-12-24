@@ -3,7 +3,8 @@ kind: NetworkPolicy
 metadata:
   name: hermes
 spec:
-  podSelector: {}
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: hermes}
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
