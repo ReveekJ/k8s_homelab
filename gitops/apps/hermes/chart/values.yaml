@@ -26,5 +26,5 @@ webapp:
   trustedProxies:
     - 10.42.0.0/24
 voice:
-  enabled: false
+  enabled: true
   host: voice-hermes.reveek-io.ru

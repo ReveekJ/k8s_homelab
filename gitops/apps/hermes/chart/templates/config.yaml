@@ -16,6 +16,14 @@ data:
       voice_chat:
         provider: main
         model: {{ .Values.models.voice | quote }}
+    gateway:
+      api_server:
+        model_routes:
+          voice:
+            model: {{ .Values.models.voice | quote }}
+            provider: custom
+            base_url: {{ .Values.models.endpoint | quote }}
+            api_key: "${A6API_API_KEY}"
     memory:
       memory_enabled: true
       user_profile_enabled: true

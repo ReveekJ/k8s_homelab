@@ -30,6 +30,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
+      shareProcessNamespace: true
       nodeSelector: {{ .Values.nodeSelector | toJson }}
       tolerations: {{ .Values.tolerations | toJson }}
       securityContext:
@@ -52,7 +53,7 @@ spec:
             - |
               umask 077
               mkdir -p /opt/data/workspace
-              for name in SOUL.md config.yaml; do
+              for name in SOUL.md; do
                 if [ ! -f "/opt/data/$name" ] || cmp -s "/opt/data/$name" "/opt/data/.installed-$name"; then
                   cp /defaults/"$name" /opt/data/."$name".new
                   mv /opt/data/."$name".new /opt/data/"$name"
@@ -66,6 +67,8 @@ spec:
           env:
             - name: HOME
               value: /opt/data
+            - name: HERMES_MANAGED_DIR
+              value: /defaults
             - name: HERMES_HOME
               value: /opt/data
             - name: TZ
