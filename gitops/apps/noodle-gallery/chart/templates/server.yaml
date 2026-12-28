@@ -59,6 +59,8 @@ spec:
           env:
             - name: IMMICH_WORKERS_INCLUDE
               value: {{ ternary "api" "microservices" $api | quote }}
+            - name: GALLERY_SPACE_PERSON_AUTO_ADD
+              value: {{ .Values.server.personAutoAdd | quote }}
             - name: MALLOC_ARENA_MAX
               value: "2"
             {{- if not $api }}
