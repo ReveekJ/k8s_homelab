@@ -1,7 +1,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: noodle-spaces-preflight-27de6bd
+  name: noodle-spaces-native-27de6bd
 spec:
   backoffLimit: 1
   activeDeadlineSeconds: 1800
@@ -31,7 +31,7 @@ spec:
               node --check dist/schema/migrations-gallery/1800300000000-AddSpacePersonAutoAdd.js
               node --check dist/gallery/controllers/space-person-rule.controller.js
               node --check dist/schema/migrations-gallery/1800200000000-AddSharedSpaceTrashTable.js
-              node --input-type=module -e "import 'sharp'; import 'kysely'; import './dist/gallery/enum.js'"
+              node --input-type=module -e "import { vipsVersion } from '@immich/native-core'; console.log(vipsVersion()); import 'kysely'; import './dist/gallery/enum.js'"
               echo "Contributor and person sharing server and web verified"
           resources:
             requests:
