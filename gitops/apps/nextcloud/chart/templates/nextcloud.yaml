@@ -6,7 +6,7 @@ metadata:
     {{- include "nextcloud.labels" . | nindent 4 }}
     app.kubernetes.io/component: web
 spec:
-  replicas: 1
+  replicas: 0
   strategy:
     type: Recreate
   selector:
