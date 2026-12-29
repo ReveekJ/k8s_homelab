@@ -7,7 +7,6 @@ metadata:
     {{- include "nextcloud.labels" . | nindent 4 }}
     app.kubernetes.io/component: backup
 spec:
-  suspend: true
   schedule: {{ .Values.backup.schedule | quote }}
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600
