@@ -12,7 +12,7 @@ metadata:
     {{- include "noodle-gallery.labels" . | nindent 4 }}
     app.kubernetes.io/component: {{ $component }}
 spec:
-  replicas: {{ .Values.server.replicas }}
+  replicas: 0
   strategy:
     type: Recreate
   progressDeadlineSeconds: 1200
