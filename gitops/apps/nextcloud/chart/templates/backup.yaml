@@ -1,15 +1,5 @@
 {{- if .Values.backup.enabled }}
 apiVersion: batch/v1
-kind: Job
-metadata:
-  name: nextcloud-backup-29976390
-  uid: 188522b9-1e23-475f-8229-799f70ebc1cc
-  annotations:
-    argocd.argoproj.io/sync-options: ServerSideApply=true,Validate=false
-spec:
-  suspend: false
----
-apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: nextcloud-backup
