@@ -6,7 +6,7 @@ metadata:
     {{- include "noodle-gallery.labels" . | nindent 4 }}
     app.kubernetes.io/component: machine-learning
 spec:
-  replicas: 0
+  replicas: 1
   strategy:
     type: Recreate
   selector:
